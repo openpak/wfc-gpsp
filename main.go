@@ -476,32 +476,20 @@ func handleConnection(server serverInfo, conn net.Conn, index uint64) {
 		return
 	}
 
-	for {
-		buffer := make([]byte, 1024)
-		n, err := conn.Read(buffer)
-		if err != nil {
-			break
-		}
-
-		if n == 0 {
-			continue
-		}
-
+	err = gpsp.ReadPackets(conn, func(packet []byte) error {
 		rpcMutex.Lock()
 		rpcBusyCount.Add(1)
 		rpcMutex.Unlock()
 
-		// Forward the packet to the backend
-		err = rpcClient.Call("RPCPacket.HandlePacket", RPCPacket{Server: server.rpcName, Index: index, Address: conn.RemoteAddr().String(), Data: buffer[:n]}, nil)
-
+		// Forward the packet to the backend.
+		err := rpcClient.Call("RPCPacket.HandlePacket", RPCPacket{Server: server.rpcName, Index: index, Address: conn.RemoteAddr().String(), Data: packet}, nil)
 		rpcBusyCount.Done()
-
-		if err != nil {
-			logging.Error("FRONTEND", "Failed to forward packet to backend:", err)
-			if err == rpc.ErrShutdown {
-				os.Exit(1)
-			}
-			break
+		return err
+	})
+	if err != nil && err != io.EOF {
+		logging.Error("FRONTEND", "Failed to read or forward packet:", err)
+		if err == rpc.ErrShutdown {
+			os.Exit(1)
 		}
 	}
 
