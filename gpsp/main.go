@@ -25,7 +25,6 @@ func CloseConnection(index uint64) {
 func HandlePacket(index uint64, data []byte) {
 	moduleName := "GPSP"
 
-	// TODO: Handle split packets
 	message := ""
 	for _, b := range data {
 		message += string(b)
